@@ -1,6 +1,6 @@
 {
   "name": "shop-accounts",
-  "version": "1.7.0",
+  "version": "1.139.0",
   "description": "نظام حسابات الفروع",
   "main": "main.js",
   "scripts": {
