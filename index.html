@@ -61,7 +61,7 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=month]::-webkit-c
   <div class="card"><b>الأرصدة حسب الطريقة</b><div id="bal" style="margin-top:6px"></div></div>
   <div class="card"><b>المصروفات حسب البند</b><div id="cats" style="margin-top:6px"></div></div>
   <div class="card"><b>تصدير</b><div class="r2" style="margin-top:8px"><button class="btn s" onclick="xcsv(0)">العمليات (Excel)</button><button class="btn s" onclick="xcsv(1)">الفواتير (Excel)</button></div><button class="btn s" style="margin-top:8px" onclick="xrep()">تقرير للطباعة / PDF</button><small>يتبع التصدير فلتر الشهر والفرع أعلاه.</small></div>
-  <div class="card"><b>آخر العمليات</b><div id="list"></div></div>
+  <div class="card"><b>آخر العمليات</b><input id="lq" placeholder="بحث: بند، ملاحظة، اسم موظف، مبلغ…" style="margin-top:6px"><div id="list"></div><button class="btn s" id="lmore" style="margin-top:8px;display:none" onclick="LIM+=40;render()">عرض المزيد</button></div>
 </div>
 
 <div class="v" id="v1"><div class="card">
@@ -226,8 +226,9 @@ async function delTx(id){const x=S.tx.find(t=>t.id==id);if(!x||!await ask('حذ�
 async function delInv(id){const v=S.inv.find(t=>t.id==id);if(!v||!await ask('حذف الفاتورة؟'))return;if(DB)DB.doc(`ledger/${v.o}/inv/${v.id}`).delete().catch(()=>alert('لا تملك صلاحية الحذف'));else{S.inv=S.inv.filter(t=>t.id!=id);S.tx.forEach(x=>{if(x.v==id)x.v=0});save();fillInv();render()}}
 $('bad').onclick=()=>{const n=$('nb').value.trim();if(n){S.branches.push({id:Date.now(),name:n,mgr:''});$('nb').value='';save();fillSel();render()}};
 $('mad').onclick=()=>{const n=$('nm').value.trim();if(n&&!S.methods.includes(n)){S.methods.push(n);$('nm').value='';save();fillSel();render()}};
-$('fm').onchange=$('fb').onchange=render;
+$('fm').onchange=$('fb').onchange=()=>{LIM=40;render()};$('lq').oninput=()=>{LIM=40;render()};
 
+let LIM=40;
 function render(){
  const m=$('fm').value,fb=$('fb').value;
  const L=S.tx.filter(x=>(!m||x.d.startsWith(m))&&(!fb||x.b==fb)).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id);
@@ -240,7 +241,9 @@ function render(){
  $('bal').innerHTML=S.methods.map(k=>{const v=sum(L.filter(x=>x.m==k&&x.t=='i'))-sum(L.filter(x=>x.m==k&&x.t=='o'));return `<div class="tx"><span>${esc(k)}</span><b class="${v>=0?'in':'out'}">${f(v)}</b></div>`}).join('');
  const by={};L.filter(x=>x.t=='o').forEach(x=>by[x.c]=(by[x.c]||0)+x.a);
  $('cats').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="tx"><span>${esc(k)}</span><b class="out">${f(v)}</b></div>`).join('')||'<div class="empty">لا توجد مصروفات</div>';
- $('list').innerHTML=L.slice(0,40).map(x=>{const v=S.inv.find(i=>i.id==x.v);return `<div class="tx"><div>${esc(x.c)} · ${esc(x.m)}<br><small>${x.d} · ${esc(bn(x.b))}${v?' · ف'+esc(v.no):''}${x.n?' · '+esc(x.n):''}</small></div><div><b class="${x.t=='i'?'in':'out'}">${x.t=='i'?'+':'−'}${f(x.a)}</b>${ADMIN?`<button class="del" onclick="ed(${x.id})">✎</button>`:''}<button class="del" onclick="vch(${x.id})">🖨</button><button class="del" onclick="delTx(${x.id})">✕</button></div></div>`}).join('')||'<div class="empty">لا توجد عمليات</div>';
+ const lq=($('lq').value||'').trim().toLowerCase(),LQ=lq?L.filter(x=>[x.c,x.m,x.n,x.p,x.a,x.d,(S.emps.find(z=>z.id==x.e)||{}).name].some(v=>String(v==null?'':v).toLowerCase().includes(lq))):L;
+ $('lmore').style.display=LQ.length>LIM?'block':'none';
+ $('list').innerHTML=LQ.slice(0,LIM).map(x=>{const v=S.inv.find(i=>i.id==x.v);return `<div class="tx"><div>${esc(x.c)} · ${esc(x.m)}<br><small>${x.d} · ${esc(bn(x.b))}${v?' · ف'+esc(v.no):''}${x.n?' · '+esc(x.n):''}</small></div><div><b class="${x.t=='i'?'in':'out'}">${x.t=='i'?'+':'−'}${f(x.a)}</b>${ADMIN?`<button class="del" onclick="ed(${x.id})">✎</button>`:''}<button class="del" onclick="vch(${x.id})">🖨</button><button class="del" onclick="delTx(${x.id})">✕</button></div></div>`}).join('')||'<div class="empty">لا توجد عمليات</div>';
  $('invs').innerHTML=S.inv.slice().reverse().filter(v=>!fb||v.b==fb).map(v=>{
   const t=S.tx.filter(x=>x.v==v.id),col=sum(t.filter(x=>x.t=='i')),cs=t.filter(x=>x.t=='o'),cost=sum(cs),pr=v.val-cost;
   const ch=VC.concat(GC).map(k=>[k,sum(cs.filter(x=>x.c==k))]).filter(p=>p[1]).map(p=>`<span class="chip">${p[0]}: ${f(p[1])}</span>`).join('');
@@ -351,7 +354,8 @@ async function slip(id){const e=S.emps.find(z=>z.id==id),m=$('em').value||today.
 function emps(){const m=$('em').value||today.slice(0,7),T0={sal:0,net:0,paid:0,rem:0};
  $('elist').innerHTML=S.emps.map(e=>{const r=empM(e.id,m);if(!e.off){T0.sal+=r.sal;T0.net+=r.net;T0.paid+=r.paid;T0.rem+=r.rem}
   const ad=S.adj.filter(x=>x.e==e.id&&x.d.startsWith(m)).sort((p,q)=>p.d.localeCompare(q.d)).map(x=>`<div class="tx"><span>${AT[x.t]}${x.t=='abs'?' '+x.days+' يوم':''} <small>${x.d}${x.n?' · '+esc(x.n):''}</small></span><span><b class="${x.t=='bon'?'in':'out'}">${x.t=='bon'?'+':'−'}${f(x.a)}</b><button class="del" onclick="delAdj(${x.id})">✕</button></span></div>`).join('');
-  return `<div class="card" style="${e.off?'opacity:.55':''}"><div class="hd"><b>${esc(e.name)}</b><b class="${r.rem<0?'out':'in'}">${f(r.rem)}</b></div><small>${esc(bn(e.b))} · الراتب ${f(e.salary)}${r.bon?' · مكافآت +'+f(r.bon):''}${r.abs?' · غياب −'+f(r.abs):''}${r.ded?' · خصومات −'+f(r.ded):''} · الصافي ${f(r.net)} · المصروف ${f(r.paid)}${e.off?' · موقوف':''}</small>${ad}
+  const pays=S.tx.filter(x=>x.t=='o'&&x.e==e.id&&x.d.startsWith(m)).sort((p,q)=>p.d.localeCompare(q.d)).map(x=>`<div class="tx"><span>صرف · ${esc(x.m)} <small>${x.d}${x.n?' · '+esc(x.n):''}</small></span><span><b class="out">−${f(x.a)}</b>${ADMIN?`<button class="del" onclick="ed(${x.id})">✎</button>`:''}<button class="del" onclick="vch(${x.id})">🖨</button><button class="del" onclick="delTx(${x.id})">✕</button></span></div>`).join('');
+  return `<div class="card" style="${e.off?'opacity:.55':''}"><div class="hd"><b>${esc(e.name)}</b><b class="${r.rem<0?'out':'in'}">${f(r.rem)}</b></div><small>${esc(bn(e.b))} · الراتب ${f(e.salary)}${r.bon?' · مكافآت +'+f(r.bon):''}${r.abs?' · غياب −'+f(r.abs):''}${r.ded?' · خصومات −'+f(r.ded):''} · الصافي ${f(r.net)} · المصروف ${f(r.paid)}${e.off?' · موقوف':''}</small>${ad}${pays}
   <div class="r2" style="margin-top:8px"><button class="btn s" onclick="payEmp(${e.id})">صرف مبلغ</button><button class="btn s" onclick="ab0(${e.id})">غياب / خصم / مكافأة</button><button class="btn s" onclick="rpe(${e.id})">كشف الموظف</button><button class="btn s" onclick="slip(${e.id})">قسيمة راتب</button><button class="btn s" onclick="editEmp(${e.id})">✎ تعديل</button><button class="btn s" onclick="offEmp(${e.id})">${e.off?'تفعيل':'إيقاف'}</button></div></div>`}).join('')||'<div class="empty">لا يوجد موظفون</div>';
  $('estat').innerHTML=`<div class="stat"><small>إجمالي الرواتب</small><b>${f(T0.sal)}</b></div><div class="stat"><small>الصافي بعد الغياب والخصومات</small><b>${f(T0.net)}</b></div><div class="stat"><small>المصروف</small><b class="out">${f(T0.paid)}</b></div><div class="stat"><small>المتبقي</small><b class="${T0.rem<0?'out':'in'}">${f(T0.rem)}</b></div>`}
 function catSw(){const need=type=='o'&&$('cat').value=='أخرى';$('note').placeholder=need?'اذكر الخرج (مثال: تجديد رخصة) *':'ملاحظة / البيان';$('note').style.borderColor=need?'var(--out)':''}
