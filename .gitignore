@@ -4,3 +4,7 @@ dist/
 build_linux/output/
 .env
 *.token
+
+seller-tools/
+private.pem
+issued.log

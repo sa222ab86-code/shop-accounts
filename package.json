@@ -7,13 +7,19 @@
     "start": "electron .",
     "dist": "electron-builder",
     "release": "electron-builder --publish always",
-    "dist:linux": "electron-builder --linux --publish never"
+    "dist:linux": "electron-builder --linux --publish never",
+    "fonts": "node scripts/get-fonts.js",
+    "predist": "node scripts/get-fonts.js",
+    "prerelease": "node scripts/get-fonts.js",
+    "predist:linux": "node scripts/get-fonts.js"
   },
   "build": {
     "appId": "com.shop.accounts",
     "productName": "ShopAccounts",
     "files": [
       "main.js",
+      "xlsx.js",
+      "license.js",
       "preload.js",
       "index.html",
       "fonts/**",
